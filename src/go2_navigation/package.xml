@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>go2_navigation</name>
+  <version>0.1.0</version>
+  <description>Real Go2 Nav2 entry point with map serving and RViz visualization.</description>
+  <maintainer email="henry@example.com">Henry</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>lifecycle_msgs</exec_depend>
+  <exec_depend>nav2_lifecycle_manager</exec_depend>
+  <exec_depend>nav2_map_server</exec_depend>
+  <exec_depend>nav2_rviz_plugins</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+  <exec_depend>go2_nav2_bringup</exec_depend>
+  <exec_depend>go2_nav2_config</exec_depend>
+  <exec_depend>fast_lio</exec_depend>
+  <exec_depend>go2_pointcloud_filter</exec_depend>
+  <exec_depend>go2_robot_description</exec_depend>
+  <exec_depend>go2_map_server</exec_depend>
+  <exec_depend>go2_icp_localizer</exec_depend>
+  <exec_depend>go2_motion_bridge</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

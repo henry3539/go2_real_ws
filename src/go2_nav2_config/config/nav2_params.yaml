@@ -1,0 +1,148 @@
+planner_server:
+  ros__parameters:
+    use_sim_time: false
+    expected_planner_frequency: 2.0
+    planner_plugins: ["GridBased"]
+    GridBased:
+      plugin: "nav2_navfn_planner/NavfnPlanner"
+      tolerance: 0.30
+      use_astar: true
+      allow_unknown: false
+
+controller_server:
+  ros__parameters:
+    use_sim_time: false
+    controller_frequency: 10.0
+    odom_topic: /Odometry
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.001
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.3
+    progress_checker_plugin: "progress_checker"
+    goal_checker_plugins: ["general_goal_checker"]
+    controller_plugins: ["FollowPath"]
+    progress_checker:
+      plugin: "nav2_controller::PoseProgressChecker"
+      required_movement_radius: 0.08
+      required_movement_angle: 0.20
+      movement_time_allowance: 20.0
+    general_goal_checker:
+      plugin: "nav2_controller::SimpleGoalChecker"
+      stateful: true
+      xy_goal_tolerance: 0.20
+      yaw_goal_tolerance: 0.20
+    FollowPath:
+      # The shim samples the new global path 0.5 m ahead. It commands an
+      # in-place, collision-checked rotation only for large path-heading
+      # changes, then delegates all path tracking to the existing DWB plugin.
+      plugin: "go2_rotation_shim_controller::LockedRotationShimController"
+      primary_controller: "dwb_core::DWBLocalPlanner"
+      angular_dist_threshold: 1.3962634
+      angular_disengage_threshold: 1.3089969
+      forward_sampling_distance: 0.50
+      rotate_to_heading_angular_vel: 0.80 #原地旋转时使用的目标角速度
+      max_angular_accel: 1.40 #原地旋转时，角速度允许变化的最大加速度
+      simulate_ahead_time: 1.00
+      # Leave final pose-yaw alignment to DWB's existing RotateToGoal critic.
+      rotate_to_goal_heading: false
+      closed_loop: true
+      debug_trajectory_details: false
+      min_vel_x: 0.0
+      max_vel_x: 0.35
+      min_vel_y: 0.0
+      max_vel_y: 0.0
+      max_vel_theta: 0.60 #0.8不沿直线而是z字
+      min_speed_xy: 0.0
+      max_speed_xy: 0.35
+      min_speed_theta: 0.0
+      acc_lim_x: 0.70
+      acc_lim_y: 0.0
+      acc_lim_theta: 1.00
+      decel_lim_x: -0.50
+      decel_lim_y: 0.0
+      decel_lim_theta: -1.00
+      vx_samples: 10
+      vy_samples: 1
+      vtheta_samples: 12
+      sim_time: 1.5
+      linear_granularity: 0.05
+      angular_granularity: 0.025
+      transform_tolerance: 0.30
+      xy_goal_tolerance: 0.20
+      trans_stopped_velocity: 0.05
+      short_circuit_trajectory_evaluation: true
+      stateful: true
+      critics: ["RotateToGoal", "Oscillation", "BaseObstacle", "GoalAlign", "PathAlign", "PathDist", "GoalDist"]
+      BaseObstacle.scale: 0.02
+      PathAlign.scale: 24.0
+      PathAlign.forward_point_distance: 0.10
+      GoalAlign.scale: 18.0
+      GoalAlign.forward_point_distance: 0.10
+      PathDist.scale: 24.0
+      GoalDist.scale: 18.0
+      RotateToGoal.scale: 24.0
+      RotateToGoal.slowing_factor: 5.0
+      RotateToGoal.lookahead_time: -1.0
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: false
+      global_frame: map
+      robot_base_frame: body
+      update_frequency: 2.0
+      publish_frequency: 1.0
+      resolution: 0.05
+      track_unknown_space: true
+      robot_radius: 0.30
+      footprint_padding: 0.03
+      plugins: ["static_layer", "inflation_layer"]
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_topic: /map
+        map_subscribe_transient_local: true
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.45
+      always_send_full_costmap: true
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: false
+      global_frame: camera_init
+      robot_base_frame: body
+      update_frequency: 5.0
+      publish_frequency: 2.0
+      resolution: 0.05
+      rolling_window: true
+      # nav2_costmap_2d declares these dimensions as integer parameters.
+      # Values are metres; using 4 preserves the intended 4 m rolling window.
+      width: 4
+      height: 4
+      robot_radius: 0.30
+      footprint_padding: 0.03
+      plugins: ["obstacle_layer", "inflation_layer"]
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        observation_sources: registered_points
+        registered_points:
+          topic: /go2/points_filtered
+          data_type: "PointCloud2"
+          marking: true
+          clearing: true
+          raytrace_max_range: 3.0
+          obstacle_max_range: 3.0
+          # The rolling costmap is 4 m square; 3 m covers its diagonal plus
+          # the small sensor-to-body offset while avoiding distant returns.
+          min_obstacle_height: -100.0
+          max_obstacle_height: 100.0
+          obstacle_min_range: 0.0
+          inf_is_valid: false
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.45
+      always_send_full_costmap: true

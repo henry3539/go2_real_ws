@@ -1,0 +1,122 @@
+<?xml version="1.0"?>
+<!--
+  Complete standalone, non-Gazebo Go2 visual/kinematic description.
+
+  Reference topology inspected in go2_mid360_description:
+    base_link -> trunk -> imu_link
+    base_link -> mid360_mount_link -> mid360_link
+
+  The reference mount is explicitly a simulation-mesh fit, so it is not reused
+  as a real calibration. FAST-LIO2 publishes camera_init -> body. This model
+  keeps the reference base_link root; the launch file publishes the separate
+  zero body -> base_link transform.
+-->
+<robot name="go2_mid360s" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="publish_nominal_mid360_tf" default="true"/>
+
+  <xacro:include filename="$(find go2_robot_description)/xacro/const.xacro"/>
+  <xacro:include filename="$(find go2_robot_description)/xacro/materials.xacro"/>
+  <xacro:include filename="$(find go2_robot_description)/xacro/leg.xacro"/>
+
+  <!--
+    The Go2 body and legs below reuse the reference Xacro dimensions,
+    kinematics, inertias, and installed Unitree meshes. No Gazebo,
+    ros2_control, sensor plugin, or motion-control component is included.
+  -->
+  <!-- Preserve the reference model's actual root and body links. -->
+  <link name="base_link">
+    <visual><geometry><box size="0.001 0.001 0.001"/></geometry></visual>
+  </link>
+
+  <joint name="floating_base" type="fixed">
+    <parent link="base_link"/>
+    <child link="trunk"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+  <link name="trunk">
+    <visual>
+      <geometry><mesh filename="file://$(find go2_robot_description)/meshes/trunk.dae" scale="1 1 1"/></geometry>
+    </visual>
+    <collision>
+      <geometry><box size="${trunk_length} ${trunk_width} ${trunk_height}"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="${trunk_com_x} ${trunk_com_y} ${trunk_com_z}" rpy="0 0 0"/>
+      <mass value="${trunk_mass}"/>
+      <inertia ixx="${trunk_ixx}" ixy="${trunk_ixy}" ixz="${trunk_ixz}" iyy="${trunk_iyy}" iyz="${trunk_iyz}" izz="${trunk_izz}"/>
+    </inertial>
+  </link>
+
+  <joint name="imu_joint" type="fixed">
+    <parent link="trunk"/>
+    <child link="imu_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+  <link name="imu_link">
+    <inertial><mass value="0.001"/><inertia ixx="0.0001" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.0001"/></inertial>
+  </link>
+
+  <!-- The reference description places its IMU link at zero offset from trunk. -->
+  <joint name="go2_internal_imu_joint" type="fixed">
+    <parent link="imu_link"/>
+    <child link="go2_internal_imu"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+  <link name="go2_internal_imu">
+    <inertial><mass value="0.001"/><inertia ixx="0.0001" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.0001"/></inertial>
+  </link>
+
+  <xacro:leg name="rf" mirror="-1" mirror_dae="False" front_hind="1" front_hind_dae="True"/>
+  <xacro:leg name="lf" mirror="1" mirror_dae="True" front_hind="1" front_hind_dae="True"/>
+  <xacro:leg name="rh" mirror="-1" mirror_dae="False" front_hind="-1" front_hind_dae="False"/>
+  <xacro:leg name="lh" mirror="1" mirror_dae="True" front_hind="-1" front_hind_dae="False"/>
+
+  <!-- The bracket meshes share the sensor mesh origin.  Keep mid360_joint's
+       existing transform unchanged and insert the bracket at that origin, as
+       in the reference assembly: IMU -> bracket -> sensor. -->
+  <xacro:if value="$(arg publish_nominal_mid360_tf)">
+    <xacro:property name="mid360_rear_spacer_length" value="0.022"/>
+    <link name="mid360_mount_link">
+      <visual name="mid360_mount_base">
+        <geometry>
+          <mesh filename="file://$(find go2_robot_description)/meshes/mid360_mount/mount_only.dae" scale="1 1 1"/>
+        </geometry>
+        <material name="mid360_mount_black"><color rgba="0.055 0.06 0.065 1"/></material>
+      </visual>
+      <visual name="mid360_guard">
+        <geometry>
+          <mesh filename="file://$(find go2_robot_description)/meshes/mid360_mount/guard_only.dae" scale="1 1 1"/>
+        </geometry>
+        <material name="mid360_mount_black"><color rgba="0.055 0.06 0.065 1"/></material>
+      </visual>
+      <visual name="mid360_rear_support_left">
+        <origin xyz="0.066 0.033 ${-0.0546-mid360_rear_spacer_length/2}"/>
+        <geometry><cylinder radius="0.004" length="${mid360_rear_spacer_length}"/></geometry>
+        <material name="mid360_mount_black"><color rgba="0.055 0.06 0.065 1"/></material>
+      </visual>
+      <visual name="mid360_rear_support_right">
+        <origin xyz="0.066 -0.033 ${-0.0546-mid360_rear_spacer_length/2}"/>
+        <geometry><cylinder radius="0.004" length="${mid360_rear_spacer_length}"/></geometry>
+        <material name="mid360_mount_black"><color rgba="0.055 0.06 0.065 1"/></material>
+      </visual>
+    </link>
+    <joint name="mid360_joint" type="fixed">
+      <parent link="go2_internal_imu"/>
+      <child link="mid360_mount_link"/>
+      <origin xyz="0.163 0 0.117" rpy="0 0.2268928 0"/>
+    </joint>
+    <link name="mid360_link">
+      <visual name="mid360s_body">
+        <geometry><mesh filename="file://$(find go2_robot_description)/meshes/mid360.dae" scale="1 1 1"/></geometry>
+      </visual>
+      <collision>
+        <geometry><cylinder radius="0.050" length="0.060"/></geometry>
+      </collision>
+    </link>
+    <joint name="mid360_sensor_joint" type="fixed">
+      <parent link="mid360_mount_link"/>
+      <child link="mid360_link"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+  </xacro:if>
+</robot>

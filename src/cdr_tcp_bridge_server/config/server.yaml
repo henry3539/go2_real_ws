@@ -1,0 +1,33 @@
+cdr_tcp_bridge_server:
+  ros__parameters:
+    # bind_ip overrides the mode-derived value only when it is non-empty.
+    wifi_bind_ip: "192.168.50.101"
+    ethernet_bind_ip: "192.168.123.18"
+    bind_ip: ""
+    lidar_topic: "/livox/lidar"
+    imu_topic: "/livox/imu"
+    lowstate_topic: "/lowstate"
+    lidar_port: 5556
+    imu_port: 5557
+    lowstate_port: 5558
+    # Dedicated reverse-direction control listener; not shared with sensor streams.
+    control_port: 5559
+    max_lidar_payload_bytes: 16777216
+    max_imu_payload_bytes: 65536
+    max_lowstate_payload_bytes: 65536
+    max_control_payload_bytes: 4096
+    # IMU FIFO: at 200 Hz, 4096 samples is about 20.5 s of bounded buffering.
+    # On overflow the oldest sample is discarded and fifo_overflow increments.
+    lidar_queue_depth: 2
+    imu_queue_depth: 4096
+    lowstate_queue_depth: 1024
+    send_timeout_ms: 100
+    # Receiver-local monotonic timeout for /cmd_vel_nav and /cmd_vel independently.
+    control_receive_timeout_ms: 100
+    control_command_timeout_ms: 500
+    socket_buffer_bytes: 4194304
+    qos_reliability: "best_effort"
+    qos_depth: 50
+    # The Go2 bare-DDS LowState writer is RELIABLE.
+    lowstate_qos_reliability: "reliable"
+    lowstate_qos_depth: 50

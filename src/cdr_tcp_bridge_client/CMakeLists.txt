@@ -1,0 +1,38 @@
+cmake_minimum_required(VERSION 3.8)
+project(cdr_tcp_bridge_client)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+find_package(ament_cmake REQUIRED)
+find_package(ament_index_cpp REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(livox_ros_driver2 REQUIRED)
+find_package(rcpputils REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(rosidl_runtime_cpp REQUIRED)
+find_package(std_msgs REQUIRED)
+find_package(unitree_go REQUIRED)
+find_package(Threads REQUIRED)
+
+add_executable(cdr_tcp_bridge_client src/client.cpp src/protocol.cpp src/generic_compat.cpp)
+target_compile_features(cdr_tcp_bridge_client PUBLIC cxx_std_17)
+target_include_directories(cdr_tcp_bridge_client PRIVATE include)
+target_link_libraries(cdr_tcp_bridge_client Threads::Threads)
+ament_target_dependencies(cdr_tcp_bridge_client ament_index_cpp geometry_msgs livox_ros_driver2 rcpputils rclcpp rosidl_runtime_cpp std_msgs unitree_go)
+
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_custom_msg_transport
+    test/test_custom_msg_transport.cpp
+    src/protocol.cpp)
+  target_compile_features(test_custom_msg_transport PUBLIC cxx_std_17)
+  target_include_directories(test_custom_msg_transport PRIVATE include)
+  target_link_libraries(test_custom_msg_transport Threads::Threads)
+  ament_target_dependencies(test_custom_msg_transport geometry_msgs rclcpp livox_ros_driver2 std_msgs unitree_go)
+endif()
+
+install(TARGETS cdr_tcp_bridge_client DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY include/ DESTINATION include)
+install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
+ament_package()

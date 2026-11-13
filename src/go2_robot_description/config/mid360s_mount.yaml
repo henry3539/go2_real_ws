@@ -1,0 +1,35 @@
+# This is the nominal MID-360 installation transform supplied for this task.
+# It is expressed from the Go2 internal-IMU coordinate system to the LiDAR
+# coordinate system.  It is NOT a measurement of this robot's MID360S mount.
+mount_status: nominal_mid360_parameters_not_verified_on_this_mid360s
+source: user_supplied_mid_360_official_installation_parameters
+
+# FAST-LIO2 calls its IMU-state child frame "body", but source inspection only
+# proves that it is FAST-LIO's IMU state. It does not prove coincidence with
+# the Go2 internal-IMU mechanical datum. Keep this chain disconnected until
+# that relationship has been measured.
+
+#parent_frame: go2_internal_imu
+#child_frame: mid360_link
+#xyz_m: [0.163, 0.0, 0.117]   # xyz_m: [0.1870, 0.0, 0.0803]
+#rpy_rad: [0.0, 0.2268928, 0.0]
+#rotation_matrix_row_major:
+#  [0.9743701, 0.0, 0.2249511,
+#   0.0,       1.0, 0.0,
+#   -0.2249511, 0.0, 0.9743701]
+
+# Do not copy these values into FAST-LIO2 mapping.extrinsic_T/R.  Those are
+# separate LiDAR-to-IMU calibration parameters, maintained in mid360s.yaml.
+
+parent_frame: base_link
+child_frame: mid360_link
+
+xyz_m: [0.163, 0.0, 0.117]
+
+# Reference model pose: roll=0°, pitch=-13°, yaw=180°
+rpy_rad: [0.0, -0.2268928, 3.1415927]
+
+rotation_matrix_row_major:
+  [-0.9743701,  0.0, 0.2249511,
+    0.0,       -1.0, 0.0,
+    0.2249511,  0.0, 0.9743701]

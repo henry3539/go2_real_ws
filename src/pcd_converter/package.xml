@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>pcd_converter</name>
+  <version>0.1.0</version>
+  <description>Standalone PCD to Nav2 occupancy-map converter.</description>
+  <maintainer email="henry@example.com">Henry</maintainer>
+  <license>BSD-3-Clause</license>
+  <buildtool_depend>ament_python</buildtool_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

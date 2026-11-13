@@ -1,0 +1,43 @@
+test_mode: wireless
+network:
+      wired:
+        laptop_interface: enp7s0
+        laptop_ip: 192.168.123.99
+        dock_interface: eth0
+        dock_ip: 192.168.123.18
+      wireless:
+        router_ip: 192.168.50.1
+        laptop_interface: wlx6c1ff7f7e937
+        laptop_ip: 192.168.50.100
+        dock_interface: wlan0
+        dock_ip: 192.168.50.101
+ssh:
+      user: unitree
+      wired_host: 192.168.123.18
+      wireless_host: 192.168.50.101
+      connect_timeout: 3
+monitoring:
+      sample_period: 1.0
+      topic_discovery_period: 5.0
+      header_age_warning_s: 0.25
+      topic_gap_warning_s: 1.0
+      odometry_jump_m: 0.75
+      odometry_jump_rad: 0.75
+      icp_jump_m: 0.75
+      icp_jump_rad: 0.75
+      tf_stale_s: 2.0
+      clock_offset_reliable_s: 0.1
+      worker_queue_size: 8
+recording:
+      output_dir: ~/go2_drift_logs
+      bag_enabled: false
+      split_enabled: true
+      max_bag_size_bytes: 2147483648
+      minimum_free_gb: 5.0
+tcp_bridge:
+      enabled_in_wireless: true
+      ports: [5556, 5557, 5558]
+safety:
+      publish_motion_commands: false
+      launch_navigation: false
+      modify_existing_config: false

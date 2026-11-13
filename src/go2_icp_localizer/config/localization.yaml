@@ -1,0 +1,31 @@
+pcd_icp_localizer:
+  ros__parameters:
+    # Actual FAST-LIO2 outputs verified in FAST_LIO_ROS2/src/laserMapping.cpp.
+    odometry_topic: "/Odometry"
+    registered_cloud_topic: "/cloud_registered"
+    initialpose_topic: "/initialpose"
+
+    map_file: "/home/henry/go2_real_ws/maps/real_site/map_1.pcd"
+    map_frame: "map"
+    local_frame: "camera_init"
+    body_frame: "body"
+    publish_map_to_local_tf: true
+
+    map_voxel_size: 0.15
+    scan_voxel_size: 0.10
+    max_correspondence_distance: 0.7  #1.0
+    localization_period: 1.0
+    maximum_accepted_rmse: 0.45
+    scan_history_size: 15
+
+    # Keep false until a surveyed map-frame pose is available.  RViz may send
+    # geometry_msgs/PoseWithCovarianceStamped on /initialpose instead.
+    auto_initialize: false
+    auto_initialize_delay: 10.0
+    initial_x: 0.0
+    initial_y: 0.0
+    initial_yaw: 0.0
+
+    map_cloud_topic: "/localization/map_cloud"
+    aligned_cloud_topic: "/localization/aligned_cloud"
+    pose_topic: "/localization/pose"

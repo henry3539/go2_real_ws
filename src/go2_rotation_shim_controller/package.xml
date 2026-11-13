@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>go2_rotation_shim_controller</name>
+  <version>0.1.0</version>
+  <description>Go2 Rotation Shim Controller with per-rotation direction locking.</description>
+  <maintainer email="henry@example.com">Henry</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav2_core</depend>
+  <depend>nav2_rotation_shim_controller</depend>
+  <depend>nav_msgs</depend>
+  <depend>pluginlib</depend>
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+    <nav2_core plugin="${prefix}/go2_rotation_shim_controller.xml" />
+  </export>
+</package>

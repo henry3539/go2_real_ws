@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>cdr_tcp_bridge_client</name>
+  <version>0.1.0</version>
+  <description>ROS 2 Humble TCP/CDR client for Unitree Go2 Livox MID360S telemetry.</description>
+  <maintainer email="user@example.invalid">Go2 operator</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>ament_index_cpp</depend>
+  <depend>geometry_msgs</depend>
+  <depend>livox_ros_driver2</depend>
+  <depend>rcpputils</depend>
+  <depend>rclcpp</depend>
+  <depend>rosidl_runtime_cpp</depend>
+  <depend>std_msgs</depend>
+  <depend>unitree_go</depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <test_depend>ament_cmake_gtest</test_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

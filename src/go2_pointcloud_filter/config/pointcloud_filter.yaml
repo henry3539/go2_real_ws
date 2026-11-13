@@ -1,0 +1,14 @@
+go2_pointcloud_filter:
+  ros__parameters:
+    input_topic: /cloud_registered_body
+    output_topic: /go2/points_filtered
+    expected_frame_id: body
+    remove_invalid_points: true
+    voxel_leaf_size: 0.05
+
+    # Filter the current scan in the robot body frame so height is relative to
+    # the robot and Nav2 can recover the observation origin through TF.
+    
+    height_filter_enabled: true
+    min_height: -0.8
+    max_height: 2.5

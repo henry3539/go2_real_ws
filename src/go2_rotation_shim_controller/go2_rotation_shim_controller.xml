@@ -1,0 +1,7 @@
+<class_libraries>
+  <library path="go2_rotation_shim_controller">
+    <class type="go2_rotation_shim_controller::LockedRotationShimController" base_class_type="nav2_core::Controller">
+      <description>Rotation Shim Controller with a direction lock for each path-heading rotation.</description>
+    </class>
+  </library>
+</class_libraries>
