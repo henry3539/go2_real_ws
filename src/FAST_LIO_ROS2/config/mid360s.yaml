@@ -35,23 +35,24 @@
             b_gyr_cov: 0.0001
             fov_degree:    360.0
             det_range:     30.0            #局部地图管理
-            extrinsic_est_en:  false      # true: enable the online estimation of IMU-LiDAR extrinsic
+            extrinsic_est_en:  true      # true: enable the online estimation of IMU-LiDAR extrinsic
             extrinsic_T: [ -0.011, -0.02329, 0.04412 ]
             extrinsic_R: [ 0.965926, 0., 0.258819,
                             0., 1., 0.,
                             -0.258819, 0., 0.965926]
+                            
             #extrinsic_R: [ 0.97437, 0., 0.22495,
             #                0., 1., 0.,
             #                -0.22495, 0., 0.97437]
 
 
         publish:
-            path_en: true                # true: publish Path
-            effect_map_en: false         # true: publish Effects
-            map_en: true                 # true: publish Map cloud
+            path_en: false                # true: publish Path
+            effect_map_en: false         # true: publish Effects是否发布有效特征点构成的地图
+            map_en: false                 # true: publish Map cloud是否发布地图点云
             scan_publish_en:  true       # false: close all the point cloud output
             dense_publish_en: true      # false: low down the points number in a global-frame point clouds scan.
-            scan_bodyframe_pub_en: true  # true: output the point cloud scans in IMU-body-frame
+            scan_bodyframe_pub_en: true  # true: output the point cloud scans in IMU-body-frame是否发布当前帧点云
 
         pcd_save:
             pcd_save_en: false
