@@ -21,12 +21,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Compare diagnostics experiment P95 metrics")
     parser.add_argument("experiments", nargs="+")
     arguments = parser.parse_args(argv)
-    print("experiment,p95_lidar_header_age_s,p95_imu_interval_s,p95_clock_offset_s")
+    print("experiment,p95_lidar_header_age_s,p95_imu_interval_s,p95_local_chrony_last_offset_s")
     for value in arguments.experiments:
         root = Path(value).expanduser()
         communication = root / "communication"
         print(",".join([str(root), str(metric(communication / "topic_delay.csv", "header_age_s") or ""),
-                  str(metric(communication / "topic_delay.csv", "interval_s") or ""), str(metric(communication / "clock.csv", "interhost_offset_s") or "")]))
+                  str(metric(communication / "topic_delay.csv", "interval_s") or ""), str(metric(communication / "clock.csv", "local_last_offset_s") or "")]))
 
 
 if __name__ == "__main__":

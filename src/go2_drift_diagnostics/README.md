@@ -1,56 +1,55 @@
-# Go2 Drift Diagnostics
+# Go2 Drift Diagnostics V2
 
-`go2_drift_diagnostics` is a standalone ROS 2 Humble, read-only experiment recorder for separating time synchronization, communication, FAST-LIO2 local odometry, ICP global correction, and host performance evidence. It does not publish motion commands, alter DDS/network settings, start/stop navigation, FAST-LIO2, ICP, or either TCP bridge.
+`go2_drift_diagnostics` is a ROS 2 Humble, read-only recorder for diagnosing map rotation or translation during Go2 autonomous navigation. It never publishes motion commands, starts Nav2, changes ROS parameters, modifies DDS/network/time configuration, or controls the robot.
 
-## Build
+## Build and Run
 
 ```bash
 cd ~/go2_real_ws
 colcon build --packages-select go2_drift_diagnostics
 source install/setup.bash
-```
 
-## Run
-
-Start the existing robot and localization stack manually. For wireless, first run `go2_wifi` in this terminal and manually start the existing bridge server and client. The diagnostics tool never does that for you.
-
-```bash
 ros2 launch go2_drift_diagnostics diagnostics.launch.py test_mode:=wired
+# or, after the user has run go2_wifi and manually started the existing bridges:
 ros2 launch go2_drift_diagnostics diagnostics.launch.py test_mode:=wireless
 ```
 
-Optionally select a copied configuration without modifying the installed default:
+The launch command only starts the diagnostic node. It does not start FAST-LIO, ICP, Nav2, RViz, bridge processes, or a motion bridge.
 
-```bash
-ros2 launch go2_drift_diagnostics diagnostics.launch.py test_mode:=wireless config:=/path/to/diagnostics.yaml
-```
+## V2 Measurements
 
-Use Ctrl+C to stop. The recorder sends SIGINT to a running `ros2 bag record` process and waits for it to flush before closing CSV files.
+- `icp_tf.csv`: latest available `map -> camera_init` TF from `lookup_transform(..., Time())`.
+- `fastlio_tf.csv`: independently sampled latest `camera_init -> body` TF.
+- `tf_summary.csv`: per-edge success/failure count, success rate, TF update rate, and data-age max/P50/P95.
+- `fastlio_odom.csv`: FAST-LIO pose, published twist, computed pose-derived linear/angular speed, motion command comparison, and jump/mismatch flags.
+- `motion_commands.csv`: runtime-discovered `/cmd_vel` and `/go2/motion_bridge/limited_cmd_vel` Twist samples.
+- `navigation_status.csv`: runtime-discovered Nav2 `NavigateToPose` action status, if the status topic exists.
+- `icp_pose.csv`: `/localization/pose` data when the existing ICP publisher is present.
+- `icp_quality_interface.csv`: evidence that RMSE/fitness/inlier quality topics were or were not actually published. The current ICP node does not publish one, so no quality value is fabricated.
+- `topic_delay.csv`: Header stamp, laptop receipt time, Header Age, duplicate/backward timestamps, interval, callback processing time, and explicit clock-basis fields.
+- `diagnostic_runtime.csv`: slow-task duration, bounded worker state/drop count, CSV queue state/drop count, and observed message counts.
 
-## Configuration and safety
+All CSV time columns identify their time basis. `header_age_s` means **laptop receive time minus ROS Header stamp**. It is not network latency and may include acquisition, sensor driver, bridge queueing, transport, and scheduling. V2 never derives a cross-host offset from SSH timing and never calculates a corrected network delay from an uncalibrated clock.
 
-The [configuration](config/diagnostics.yaml) contains interfaces, IP addresses, bounded SSH timeouts, thresholds, output path, and optional Bag behavior. It intentionally has no password field. Remote observations use `ssh -o BatchMode=yes`; configure public-key authentication beforehand or the remote fields will be marked unavailable while local recording continues.
+Remote clock observations record each host's `chronyc tracking` fields independently. When password-free SSH or remote chrony is unavailable, the CSV marks it unavailable and the rest of diagnostics continues.
 
-`bag_enabled` defaults to `false`. When enabled, only discovered topics are recorded and the command uses optional size splitting. A free-space threshold prevents a new bag from starting. The tool does not create a bag when none of its allowed topics exists.
+## Bag Recording
 
-## Data
-
-Each run creates `~/go2_drift_logs/{wired|wireless}_YYYYMMDD_HHMMSS/` with `metadata.yaml`, raw communication CSVs, localization CSVs/events, system CSVs, an optional `rosbag/`, and generated `analysis/` artifacts. Wired runs contain `dds.csv`; wireless runs contain `tcp_bridge.csv`.
-
-`header_age_s` is the difference between receive time and ROS header stamp. It is not a pure network latency: sensor sampling, driver processing, bridge queueing, transmission and callback scheduling may all contribute. `corrected_reference_age_s` is written only when the measured machine offset is within the configured reliability threshold. Clock NTP offsets and the actual inter-machine SSH time observation are recorded separately.
+Bag recording remains disabled by default. Set `recording.bag_enabled: true` in a copied configuration only when desired. The recorder includes only real, discovered allowed topics, checks free disk space, manages only the bag process it starts, and flushes it on Ctrl+C.
 
 ## Analyze
 
 ```bash
-ros2 run go2_drift_diagnostics analyze_experiment ~/go2_drift_logs/wireless_YYYYMMDD_HHMMSS
+ros2 run go2_drift_diagnostics analyze_experiment ~/go2_drift_logs/wired_YYYYMMDD_HHMMSS
 ros2 run go2_drift_diagnostics compare_experiments ~/go2_drift_logs/wired_* ~/go2_drift_logs/wireless_*
 ```
 
-The generated `analysis/report.md` only makes claims from recorded values. Missing topic, TF, SSH, or system interfaces are stated as insufficient data. The charts are generated with `matplotlib` when available; otherwise sidecar text documents the missing chart dependency.
+Analysis supports V1 experiment directories with missing V2 files. It generates explicit no-data charts and says "Data Insufficient" rather than inferring a root cause. V2 adds two TF-edge charts, FAST-LIO velocity/jump and command comparison charts, all-topic Header Age/frequency charts, runtime task health, and navigation/event timeline charts.
 
-## Known observability limits
+## Limits
 
-- DDS packet loss is not inferred or fabricated: the wired monitor records interface counters, ping, environment and read-only node probes only.
-- Port `5558` is monitored as the existing bridge's LowState channel, based on its current client/server configuration.
-- Existing ICP exposes `map -> camera_init` TF and pose/cloud outputs. It does not currently export RMSE, fitness, inlier count, or match-failure reason, so those fields are intentionally not invented.
-- ROS graph discovery and receipt of a message are separate evidence. A topic's presence alone is never reported as successful transport.
+- A failed TF lookup is a failed observation, not an ICP failure verdict.
+- A changed `map -> camera_init` transform is a correction observation, not by itself proof of drift.
+- A FAST-LIO pose change without matched motion/route/scene context is not by itself proof of drift.
+- DDS packet loss and ICP RMSE are never inferred when their interfaces are absent.
+- SSH uses `BatchMode=yes`; no password is stored, prompted for, or logged.

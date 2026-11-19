@@ -1,14 +1,31 @@
-# Drift Diagnostics Design
+# Drift Diagnostics V2 Design
 
-The manager is one ROS node with independent monitor classes. ROS callbacks only compute and append bounded rows; slow reads (`chronyc`, `timedatectl`, `ping`, `ss`, `ros2 node list`, and password-free SSH) run through a one-thread bounded queue. Queue saturation becomes an event, not unbounded memory growth or blocked localization callbacks.
+## Safety Boundary
 
-The operational modes are deliberately distinct:
+The package subscribes, queries TF, reads system files, and runs bounded read-only commands. It contains no ROS publisher, action client, service client, parameter setter, network configuration command, time setter, or robot-control call. Its only child process remains the optional `ros2 bag record` process that it owns.
 
-| Mode | Communication evidence | Disabled module |
+## TF Evidence
+
+Each one-second sample requests the latest available data using `lookup_transform(target, source, Time())`:
+
+| CSV | Edge | Meaning |
 |---|---|---|
-| `wired` | CycloneDDS environment, wired interface counters, interface-bound ping, remote read-only node query | TCP Bridge monitor |
-| `wireless` | local/remote `ss -tinp`, queues, wireless interface counters, connection changes | CycloneDDS monitor |
+| `icp_tf.csv` | `map -> camera_init` | ICP global correction edge |
+| `fastlio_tf.csv` | `camera_init -> body` | FAST-LIO local odometry edge |
+| `global_pose.csv` | `map -> body` | Read-only composed tree observation |
 
-No branch changes an environment variable, an interface, route, DDS configuration, queue size, socket buffer, localization parameter, or process lifecycle outside the bag child process it owns.
+The two primary edges are independent. Every row records laptop sample time, ROS sample time, TF header stamp, zero-stamp state, TF data age, pose, adjacent change, success/failure and reason. `tf_summary.csv` provides success rate, update rate and age distribution. A lookup failure is not emitted as an ICP failure event.
 
-FAST-LIO is observed from `/Odometry` and registered-cloud topic timing. ICP is observed from `map -> camera_init`. Global pose is queried as `map -> body`, retaining individual odometry and ICP TF rows so a failed lookup is not silently converted into zero. The current ICP source has no quality interface; adding a read-only diagnostics topic to that package would be a future separately scoped change.
+## Time and Topic Semantics
+
+`clock.csv` records laptop and remote chrony state independently. SSH cannot measure a one-way clock offset, so V2 removed V1 `interhost_offset_s` and `corrected_reference_age_s` semantics.
+
+Topic Header Age is only `receive_time - header_stamp`. Topic rows identify laptop Unix realtime, unknown ROS Header clock origin, zero stamps, duplicate stamps, timestamp reversal, and local callback processing duration. No field is named network latency.
+
+## Motion and ICP Interfaces
+
+At runtime the manager discovers and safely subscribes only to supported existing topics: Twist commands, Nav2 action status, ICP pose, and the pre-existing topic-timing set. `/Odometry` is always read as FAST-LIO's configured real topic. Pose-derived speed is compared with the latest observed command only as a diagnostic mismatch indicator. Current ICP source logs RMSE/inliers but does not publish an interface; V2 records that absence rather than fabricating values.
+
+## Load Control
+
+ROS callbacks enqueue bounded CSV rows and return. Each CSV has a bounded batch writer thread. Slow clock, communication and system tasks use separate single-worker queues with coalescing: one slow SSH task cannot accumulate multiple future samples or block subscription callbacks. `diagnostic_runtime.csv` records queue state, drops, duration, writer pressure, and received message counts. System data includes diagnostics RSS and CPU.

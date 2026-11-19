@@ -1,19 +1,17 @@
 """Single read-only ROS node coordinating bounded diagnostics sampling."""
 
 import os
-import signal
-import sys
-
 import rclpy
 from ament_index_python.packages import get_package_share_directory
 from rclpy.node import Node
 
 from .bag_manager import BagManager
 from .clock_monitor import ClockMonitor
-from .common import BoundedWorker, command_output, create_experiment_directory, iso_time, read_yaml, unix_time, write_metadata
+from .common import BoundedWorker, CsvWriter, command_output, create_experiment_directory, iso_time, read_yaml, unix_time, write_metadata
 from .dds_monitor import DdsMonitor
 from .event_monitor import EventMonitor
 from .localization_monitor import LocalizationMonitor
+from .motion_monitor import MotionMonitor
 from .system_monitor import SystemMonitor
 from .tcp_bridge_monitor import TcpBridgeMonitor
 from .topic_delay_monitor import TopicDelayMonitor
@@ -46,12 +44,22 @@ class DiagnosticManager(Node):
         # Slow remote/DDS observations cannot delay system samples or each other.
         self.workers = {label: BoundedWorker(int(monitoring["worker_queue_size"]), workers=1)
                         for label in ("clock", "communication", "system")}
-        self.clock = ClockMonitor(self.experiment / "communication" / "clock.csv", self.events, self.ssh,
-                                  float(monitoring["clock_offset_reliable_s"]))
-        self.topics = TopicDelayMonitor(self, self.experiment / "communication" / "topic_delay.csv", self.events, self.clock,
-                                        float(monitoring["topic_gap_warning_s"]), float(monitoring["header_age_warning_s"]))
-        localization_parameters = {name: float(monitoring[name]) for name in ("odometry_jump_m", "odometry_jump_rad", "icp_jump_m", "icp_jump_rad", "tf_stale_s")}
-        self.localization = LocalizationMonitor(self, self.experiment / "localization", self.events, localization_parameters)
+        self.runtime_writer = CsvWriter(self.experiment / "system" / "diagnostic_runtime.csv", [
+            "timestamp", "iso_time", "time_basis", "clock_pending", "clock_running", "clock_max_pending", "clock_dropped",
+            "clock_last_duration_s", "communication_pending", "communication_running", "communication_max_pending",
+            "communication_dropped", "communication_last_duration_s", "system_pending", "system_running", "system_max_pending",
+            "system_dropped", "system_last_duration_s", "topic_received_messages", "topic_subscriptions", "motion_received_messages",
+            "odom_messages", "icp_pose_messages", "csv_pending", "csv_max_pending", "csv_dropped",
+        ])
+        self.clock = ClockMonitor(self.experiment / "communication" / "clock.csv", self.events, self.ssh)
+        self.topics = TopicDelayMonitor(self, self.experiment / "communication" / "topic_delay.csv", self.events,
+                                        float(monitoring["topic_gap_warning_s"]), float(monitoring["header_age_warning_s"]),
+                                        float(monitoring["event_rate_limit_s"]))
+        self.motion = MotionMonitor(self, self.experiment / "localization", self.events)
+        localization_parameters = {name: float(monitoring[name]) for name in (
+            "odometry_jump_m", "odometry_jump_rad", "icp_jump_m", "icp_jump_rad", "tf_stale_s",
+            "motion_speed_mismatch_mps", "motion_angular_mismatch_radps")}
+        self.localization = LocalizationMonitor(self, self.experiment / "localization", self.events, localization_parameters, self.motion)
         self.system = SystemMonitor(self.experiment / "system" / "system.csv", self.events, self.experiment)
         self.communication = (DdsMonitor(self.experiment / "communication" / "dds.csv", self.events, self.network, self.ssh)
                               if self.mode == "wired" else
@@ -60,6 +68,11 @@ class DiagnosticManager(Node):
         self.bag = BagManager(self.experiment / "rosbag", self.events, self.config["recording"])
         self.bag_started = False
         self._closing = False
+        self._last_queue_event = {label: 0.0 for label in self.workers}
+        self._next_task_time = {"clock": 0.0, "communication": 0.0, "system": 0.0}
+        self._task_periods = {"clock": float(monitoring.get("clock_sample_period", monitoring["sample_period"])),
+                              "communication": float(monitoring.get("communication_sample_period", monitoring["sample_period"])),
+                              "system": float(monitoring.get("system_sample_period", monitoring["sample_period"]))}
         self.sample_period = float(monitoring["sample_period"])
         self.create_timer(self.sample_period, self._timer_tick)
         self.create_timer(float(monitoring["topic_discovery_period"]), self._discover_topics)
@@ -80,13 +93,18 @@ class DiagnosticManager(Node):
 
     def _discover_topics(self):
         self.topics.discover()
+        available = {name: values for name, values in self.get_topic_names_and_types()}
+        self.motion.discover(available)
+        self.localization.discover(available)
         if self.config["recording"]["bag_enabled"] and not self.bag_started:
-            types = {name: values for name, values in self.get_topic_names_and_types()}
-            self.bag_started = self.bag.start(types)
+            self.bag_started = self.bag.start(available)
 
     def _submit(self, label, method):
         if not self.workers[label].submit(method, lambda _, error: self._background_done(label, error)):
-            self.events.emit("manager", "WARNING", "worker_queue_full", f"Skipped {label} sample; bounded worker is busy")
+            now = unix_time()
+            if now - self._last_queue_event[label] >= 10.0:
+                self.events.emit("manager", "WARNING", "worker_sample_coalesced", f"Skipped {label} sample; prior bounded task is still pending or running")
+                self._last_queue_event[label] = now
 
     def _background_done(self, label, error):
         if error and not self._closing:
@@ -94,15 +112,32 @@ class DiagnosticManager(Node):
 
     def _timer_tick(self):
         # All methods scheduled here use only local/remote read-only system interfaces.
-        self._submit("clock", self.clock.sample)
-        self._submit("communication", self.communication.sample)
-        self._submit("system", self.system.sample)
+        now = unix_time()
+        for label, method in (("clock", self.clock.sample), ("communication", self.communication.sample), ("system", self.system.sample)):
+            if now >= self._next_task_time[label]:
+                self._submit(label, method)
+                self._next_task_time[label] = now + self._task_periods[label]
         self.topics.sample()
         self.localization.sample_tf()
+        self._record_runtime()
         if int(unix_time() - self.started_at) % 10 == 0:
-            offset = self.clock.latest_offset_s
             dropped = sum(worker.dropped for worker in self.workers.values())
-            self.get_logger().info(f"mode={self.mode} topics={len(self.topics.subscriptions)} clock_offset={offset if offset is not None else 'unavailable'} worker_dropped={dropped}")
+            self.get_logger().info(f"mode={self.mode} topics={len(self.topics.subscriptions)} worker_dropped={dropped}")
+
+    def _record_runtime(self):
+        status = {name: worker.status() for name, worker in self.workers.items()}
+        topic, motion, localization = self.topics.status(), self.motion.status(), self.localization.status()
+        csv_statuses = [self.runtime_writer.status(), topic["writer"], motion["writer"], localization["odom_writer"]]
+        now = unix_time()
+        self.runtime_writer.write({
+            "timestamp": f"{now:.6f}", "iso_time": iso_time(now), "time_basis": "laptop_unix_realtime",
+            "topic_received_messages": topic["received_messages"], "topic_subscriptions": topic["subscriptions"],
+            "motion_received_messages": motion["received_messages"], "odom_messages": localization["odom_messages"],
+            "icp_pose_messages": localization["icp_pose_messages"], "csv_pending": sum(item["pending"] for item in csv_statuses),
+            "csv_max_pending": max(item["max_pending"] for item in csv_statuses), "csv_dropped": sum(item["dropped"] for item in csv_statuses),
+            **{f"{name}_{field}": value for name, values in status.items() for field, value in values.items()
+               if field in ("pending", "running", "max_pending", "dropped", "last_duration_s")},
+        })
 
     def close(self):
         if self._closing:
@@ -124,6 +159,8 @@ class DiagnosticManager(Node):
         self.localization.close()
         self.system.close()
         self.communication.close()
+        self.motion.close()
+        self.runtime_writer.close()
         self.events.emit("manager", "INFO", "experiment_stopped", "diagnostics stopped cleanly")
         self.events.close()
 
@@ -136,6 +173,11 @@ def main(args=None):
         rclpy.spin(manager)
     except KeyboardInterrupt:
         pass
+    except RuntimeError:
+        # Launch may invalidate the context while an incoming DDS sample is being converted during SIGINT.
+        # Do not turn that shutdown race into a failed experiment; normal runtime conversion errors still propagate.
+        if rclpy.ok():
+            raise
     finally:
         if manager is not None:
             manager.close()

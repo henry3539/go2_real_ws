@@ -47,48 +47,116 @@ def read_yaml(path):
 
 
 class CsvWriter:
-    """Thread-safe line-buffered CSV writer; rows are never retained in memory."""
+    """Bounded asynchronous CSV writer suitable for ROS subscription callbacks."""
 
-    def __init__(self, path, fieldnames):
+    def __init__(self, path, fieldnames, max_pending=4096, batch_size=128, flush_period_s=0.5):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._stream = self.path.open("w", newline="", encoding="utf-8")
+        self._stream = self.path.open("w", newline="", encoding="utf-8", buffering=1024 * 1024)
         self._writer = csv.DictWriter(self._stream, fieldnames=fieldnames, extrasaction="ignore")
         self._writer.writeheader()
-        self._lock = threading.Lock()
         self.fieldnames = fieldnames
+        self._rows = queue.Queue(maxsize=max_pending)
+        self._stop = threading.Event()
+        self._batch_size = batch_size
+        self._flush_period_s = flush_period_s
+        self.accepted = 0
+        self.written = 0
+        self.dropped = 0
+        self.max_pending = 0
+        self._stats_lock = threading.Lock()
+        self._thread = threading.Thread(target=self._run, name=f"csv-{self.path.stem}", daemon=True)
+        self._thread.start()
 
     def write(self, row):
         normalized = {name: row.get(name, "") for name in self.fieldnames}
-        with self._lock:
-            self._writer.writerow(normalized)
+        try:
+            self._rows.put_nowait(normalized)
+            with self._stats_lock:
+                self.accepted += 1
+                self.max_pending = max(self.max_pending, self._rows.qsize())
+            return True
+        except queue.Full:
+            with self._stats_lock:
+                self.dropped += 1
+            return False
+
+    def _run(self):
+        while not self._stop.is_set() or not self._rows.empty():
+            batch = []
+            try:
+                first = self._rows.get(timeout=self._flush_period_s)
+            except queue.Empty:
+                continue
+            if first is None:
+                self._rows.task_done()
+                continue
+            batch.append(first)
+            while len(batch) < self._batch_size:
+                try:
+                    item = self._rows.get_nowait()
+                    if item is None:
+                        self._rows.task_done()
+                        continue
+                    batch.append(item)
+                except queue.Empty:
+                    break
+            self._writer.writerows(batch)
             self._stream.flush()
+            with self._stats_lock:
+                self.written += len(batch)
+            for _ in batch:
+                self._rows.task_done()
+
+    def status(self):
+        with self._stats_lock:
+            return {"pending": self._rows.qsize(), "max_pending": self.max_pending,
+                    "accepted": self.accepted, "written": self.written, "dropped": self.dropped}
 
     def close(self):
-        with self._lock:
-            if not self._stream.closed:
-                self._stream.flush()
-                self._stream.close()
+        self._stop.set()
+        try:
+            self._rows.put_nowait(None)
+        except queue.Full:
+            pass
+        self._thread.join(timeout=2.0)
+        if not self._stream.closed:
+            self._stream.flush()
+            self._stream.close()
 
 
 class BoundedWorker:
     """A bounded set of workers for slow read-only commands, never ROS callbacks."""
 
-    def __init__(self, max_pending=8, workers=3):
+    def __init__(self, max_pending=2, workers=1):
         self._jobs = queue.Queue(maxsize=max_pending)
         self._stop = threading.Event()
         self.dropped = 0
+        self.completed = 0
+        self.failed = 0
+        self.last_duration_s = None
+        self.max_duration_s = 0.0
+        self.max_pending = 0
+        self._running = 0
+        self._stats_lock = threading.Lock()
         self._threads = [threading.Thread(target=self._run, name=f"diagnostic-read-worker-{index}", daemon=True)
                          for index in range(workers)]
         for thread in self._threads:
             thread.start()
 
-    def submit(self, function, callback):
+    def submit(self, function, callback, coalesce=True):
+        with self._stats_lock:
+            if coalesce and (self._running or not self._jobs.empty()):
+                self.dropped += 1
+                return False
         try:
             self._jobs.put_nowait((function, callback))
+            with self._stats_lock:
+                self.max_pending = max(self.max_pending, self._jobs.qsize())
             return True
         except queue.Full:
-            self.dropped += 1
+            with self._stats_lock:
+                self.dropped += 1
             return False
 
     def _run(self):
@@ -97,12 +165,30 @@ class BoundedWorker:
                 function, callback = self._jobs.get(timeout=0.2)
             except queue.Empty:
                 continue
+            started = time.monotonic()
+            with self._stats_lock:
+                self._running += 1
             try:
                 callback(function(), None)
             except Exception as error:  # A failed observation is recorded by the caller.
+                with self._stats_lock:
+                    self.failed += 1
                 callback(None, error)
             finally:
+                duration = time.monotonic() - started
+                with self._stats_lock:
+                    self._running -= 1
+                    self.completed += 1
+                    self.last_duration_s = duration
+                    self.max_duration_s = max(self.max_duration_s, duration)
                 self._jobs.task_done()
+
+    def status(self):
+        with self._stats_lock:
+            return {"pending": self._jobs.qsize(), "running": self._running,
+                    "max_pending": self.max_pending, "dropped": self.dropped,
+                    "completed": self.completed, "failed": self.failed,
+                    "last_duration_s": self.last_duration_s, "max_duration_s": self.max_duration_s}
 
     def close(self):
         self._stop.set()

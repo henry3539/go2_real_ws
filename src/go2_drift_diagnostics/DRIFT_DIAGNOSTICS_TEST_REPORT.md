@@ -1,19 +1,23 @@
-# Drift Diagnostics Test Report
+# Drift Diagnostics V2 Test Report
 
-Date: 2026-11-11
+Date: 2026-11-13
 
-The development host had ROS 2 Humble and CycloneDDS configured. `enp7s0` and `wlx6c1ff7f7e937` were DOWN during implementation, so no physical Go2, bridge, remote SSH, live TF, or Bag traffic was exercised. No existing navigation or motion process was started.
-
-Completed local checks:
+## Completed Local Tests
 
 - Python syntax compilation for package and launch files.
-- Unit coverage for chrony unit normalization, percentile calculation, and TCP `ss` parsing.
-- Package-only `colcon build --packages-select go2_drift_diagnostics` succeeded.
-- Wireless and wired launch smoke tests ran for approximately six seconds each. Wireless created `tcp_bridge.csv` but not `dds.csv`; wired created `dds.csv` but not `tcp_bridge.csv`.
-- The unavailable wireless SSH endpoint was recorded as a clock warning while CSV collection continued. Ctrl+C shut both tests down cleanly.
-- A 15-minute wired, no-motion continuous run completed with 900 `system.csv` samples and a clean `experiment_stopped` event. The diagnostics process RSS ranged from 53,248,000 to 54,706,176 bytes; the experiment directory was 774,014 bytes at shutdown. The wired interface and remote endpoint were intentionally unavailable, so DDS/SSH warnings were expected and do not test live transport.
-- `analyze_experiment` successfully generated all requested analysis artifact names and an evidence-only report for the continuous-run directory.
+- Local TF-only simulation: `lookup_transform("map", "camera_init", Time())` succeeds with a static transform; a missing `map -> body` query raises and is handled as an observable failure.
+- TF statistics: successful sample, failed sample, and zero TF timestamp handling.
+- Topic timing: timestamp backwards, duplicate stamp, and abnormal interval flags.
+- Localization math: pose translation and quaternion rotation jump calculations.
+- Bounded worker: a slow pending task causes immediate coalescing/drop, not callback blocking.
+- V1-compatible offline analysis: a minimal legacy experiment with no V2 CSV files generates a report with explicit data insufficiency.
 
-Hardware acceptance remains required before relying on diagnosis results: run one static wired and one static wireless capture, confirm public-key SSH if remote telemetry is required, then conduct matched movement experiments. The tool is designed to keep operating when a topic, SSH, bridge connection, or TF is missing; such absence is evidence in CSV/events, not a result about root cause.
+- `colcon build --packages-select go2_drift_diagnostics` succeeded.
+- A short wired local launch generated all V2 CSV files, including independent TF failure rows, task runtime data, and no-data motion/ICP rows. With no `map`, `camera_init`, or `body` TF frames, the report correctly said data was insufficient rather than declaring ICP failure.
+- Ctrl+C shutdown completed cleanly after explicit CSV writer wake-up; no diagnostic process remained. The local graph delivered Livox data, and Header Age warnings were retained as non-network-latency observations.
+- A final seven-second smoke run received 105 topic rows and five runtime rows while emitting only two rate-limited Header Age events, confirming that raw evidence remains complete without per-message event-log pressure.
+- V2 analysis generated the two TF charts, FAST-LIO motion charts, all-topic timing/frequency charts, runtime chart, navigation/event chart, and report. It also analyzed the existing V1 15-minute directory without relying on V1 SSH-derived clock offsets.
 
-Not exercised because the robot/network stack was unavailable: live LiDAR/IMU and CustomMsg timestamp validation, live TF composition, actual bridge queue metrics, Bag recording/replay, and physical cross-host CycloneDDS discovery. These remain the on-robot acceptance checks, not simulated pass claims.
+## Hardware Acceptance Still Required
+
+No local test proves actual Go2 communication, LiDAR/IMU delivery, TF tree behavior, Bridge queues, Nav2 status, Bag replay, or localization quality. Before interpreting the 4-5 minute map movement issue, obtain a matched static and navigation run in both modes. Verify that remote chrony is available before making any cross-host timestamp comparison.
