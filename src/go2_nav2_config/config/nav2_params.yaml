@@ -51,7 +51,7 @@ controller_server:
       max_vel_x: 0.35
       min_vel_y: 0.0
       max_vel_y: 0.0
-      max_vel_theta: 0.60 #0.8不沿直线而是z字
+      max_vel_theta: 0.50 #0.8不沿直线而是z字
       min_speed_xy: 0.0
       max_speed_xy: 0.35
       min_speed_theta: 0.0
